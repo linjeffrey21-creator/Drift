@@ -111,20 +111,25 @@ function runPhysicsGroundedAgents(payload) {
 
 export async function runWatershedAgents(state, metrics) {
   const payload = buildAgentPayload(state, metrics);
-  try {
-    const resp = await fetch('/api/analyze-watershed', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (resp.ok) {
-      const data = await resp.json();
-      if (data && Array.isArray(data.agents) && data.agents.length === 3) {
-        return data;
+  const isLocalStatic =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  if (!isLocalStatic) {
+    try {
+      const resp = await fetch('/api/analyze-watershed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && Array.isArray(data.agents) && data.agents.length === 3) {
+          return data;
+        }
       }
+    } catch {
+      // Fallback to physics-grounded agents
     }
-  } catch {
-    // Expected when running static local preview without serverless API
   }
   return runPhysicsGroundedAgents(payload);
 }

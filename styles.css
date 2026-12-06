@@ -325,7 +325,7 @@ html, body {
 .leg-gyre { width: 10px; height: 10px; border-radius: 50%; background: rgba(217, 72, 38, 0.28); border: 1px solid rgba(217, 72, 38, 0.45); display: inline-block; }
 
 .habitat-card {
-  position: absolute; top: 14px; right: 14px; width: 342px; max-height: calc(100% - 88px);
+  position: absolute; top: 48px; right: 14px; width: 342px; max-height: calc(100% - 122px);
   overflow-y: auto; z-index: 16; border-radius: 12px;
   background: rgba(255, 255, 255, 0.97); backdrop-filter: blur(12px);
   border: 1px solid var(--border); box-shadow: 0 14px 36px rgba(21, 37, 51, 0.18);
