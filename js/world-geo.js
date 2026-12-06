@@ -54,7 +54,10 @@ export const CITY_CATALOG = [
 // Major Plastic-Carrying World Rivers drawn on the daylight atlas
 export const MAJOR_RIVERS = [
   { name: 'Mississippi', pts: [[-93.2, 44.9], [-90.2, 38.6], [-90.1, 35.1], [-91.2, 30.5], [-89.2, 29.1]] },
+  { name: 'Hudson',      pts: [[-74.0, 44.1], [-73.7, 42.6], [-73.9, 41.5], [-74.0, 40.6]] },
+  { name: 'St. Lawrence',pts: [[-76.5, 44.2], [-73.6, 45.5], [-71.2, 46.8], [-66.5, 49.3]] },
   { name: 'Amazon',      pts: [[-73.2, -3.7], [-67.0, -3.1], [-60.0, -3.1], [-54.7, -2.4], [-49.5, -0.3]] },
+  { name: 'Paraná',      pts: [[-51.0, -20.1], [-54.6, -25.5], [-58.8, -27.5], [-60.6, -32.9], [-58.4, -34.6]] },
   { name: 'Nile',        pts: [[32.5, 1.0],   [32.5, 15.6],  [32.9, 24.1],  [31.2, 30.0],  [31.1, 31.5]] },
   { name: 'Niger',       pts: [[-8.0, 12.6],  [-3.0, 16.7],  [2.1, 13.5],   [6.8, 7.8],    [6.1, 4.4]] },
   { name: 'Congo',       pts: [[25.2, 0.5],   [18.2, 0.1],   [15.3, -4.3],  [12.4, -6.0]] },
@@ -63,7 +66,38 @@ export const MAJOR_RIVERS = [
   { name: 'Ganges',      pts: [[78.0, 30.0],  [82.9, 25.3],  [87.9, 24.8],  [89.8, 22.0]] },
   { name: 'Indus',       pts: [[75.5, 35.4],  [71.6, 32.6],  [68.9, 27.7],  [67.4, 24.1]] },
   { name: 'Yangtze',     pts: [[99.5, 27.5],  [106.5, 29.6], [114.3, 30.6], [118.8, 32.1], [121.9, 31.3]] },
+  { name: 'Pearl',       pts: [[106.2, 24.5], [109.5, 23.4], [112.4, 23.1], [113.7, 22.6]] },
   { name: 'Mekong',      pts: [[100.1, 21.5], [102.6, 17.9], [105.8, 15.1], [104.9, 11.6], [106.7, 9.7]] },
+];
+
+// Mid-ocean ridges & deep ocean trenches for physical bathymetric relief rendering
+export const BATHYMETRY_RIDGES = [
+  // Mid-Atlantic Ridge
+  [[-28, 62], [-31, 48], [-39, 34], [-44, 18], [-30, 2], [-14, -14], [-13, -34], [-8, -52]],
+  // East Pacific Rise
+  [[-108, 18], [-104, 2], [-113, -18], [-115, -36], [-134, -54]],
+  // Southwest & Central Indian Ridge
+  [[65, 8], [67, -12], [70, -25], [56, -38], [32, -46]],
+];
+
+export const BATHYMETRY_TRENCHES = [
+  // Mariana & Japan Trench
+  [[144, 38], [143, 27], [146, 18], [142, 11]],
+  // Peru-Chile Trench
+  [[-81, -6], [-76, -16], [-72, -26], [-73, -38]],
+  // Java Trench
+  [[96, 2], [104, -7], [115, -11], [124, -10]],
+  // Puerto Rico Trench
+  [[-70, 20], [-65, 19.8], [-60, 18.2]],
+];
+
+export const OCEAN_BASIN_LABELS = [
+  { name: 'NORTH PACIFIC OCEAN',  lon: -158, lat: 14 },
+  { name: 'SOUTH PACIFIC OCEAN',  lon: -136, lat: -38 },
+  { name: 'NORTH ATLANTIC OCEAN', lon: -42,  lat: 16 },
+  { name: 'SOUTH ATLANTIC OCEAN', lon: -20,  lat: -14 },
+  { name: 'INDIAN OCEAN',         lon: 74,   lat: -10 },
+  { name: 'SOUTHERN OCEAN',       lon: 20,   lat: -62 },
 ];
 
 // Classic National-Geographic Italic Ocean Current Labels

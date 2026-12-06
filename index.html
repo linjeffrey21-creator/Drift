@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Drift — Global Ocean Plastic &amp; Current Atlas</title>
+  <title>Drift — Global Ocean Plastic &amp; Coastal Safety Atlas</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='13' fill='%230d6e7a'/><path d='M7 17c4-4 7-4 10 0s6 4 8 0' fill='none' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round'/></svg>" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- TOP NAVIGATION BAR -->
+    <!-- CLEAN EDITORIAL TOPBAR -->
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
@@ -21,138 +21,173 @@
         </div>
         <span class="wordmark">Drift</span>
         <span class="sep"></span>
-        <span class="subtitle">Track 10 years of ocean plastic — forward to gyres or backward to your beach's sources.</span>
+        <span class="subtitle">Ocean plastic trajectory &amp; beach-trash origin atlas</span>
       </div>
 
       <form id="searchForm" class="search-form" autocomplete="off">
-        <input id="citySearchInput" list="citySuggestions" type="text" placeholder="Search any city, beach, or river..." />
+        <input id="citySearchInput" list="citySuggestions" type="text" placeholder="Search city, beach, or river..." />
         <datalist id="citySuggestions"></datalist>
         <button id="searchSubmitBtn" class="btn btn-primary" type="submit">Trace</button>
       </form>
 
-      <div class="preset-strip" id="presetStrip">
-        <!-- populated by app.js -->
-      </div>
+      <div class="preset-strip" id="presetStrip"></div>
     </header>
 
     <div class="workspace">
-      <!-- LEFT TELEMETRY & INTERVENTION PANEL -->
+      <!-- CLEAN 3-TAB SIDEBAR -->
       <aside class="sidebar">
-        <div class="mode-switch" role="tablist" aria-label="Simulation direction">
-          <button id="modeForwardBtn" class="mode-btn active" type="button">Where It Goes (+10y)</button>
-          <button id="modeReverseBtn" class="mode-btn" type="button">Beach Trash Origins (−10y)</button>
-        </div>
+        <!-- ALWAYS-VISIBLE ORIGIN & MODE HEADER -->
+        <div class="sidebar-head">
+          <div class="mode-switch" role="tablist" aria-label="Simulation direction">
+            <button id="modeForwardBtn" class="mode-btn active" type="button">Where It Goes (+10y)</button>
+            <button id="modeReverseBtn" class="mode-btn" type="button">Beach Origins (−10y)</button>
+          </div>
 
-        <div class="panel-section">
-          <div class="section-head">
-            <span id="originEyebrow" class="eyebrow">Release Origin</span>
-            <span id="simYearBadge" class="year-pill">Year 0.0</span>
+          <div class="origin-box">
+            <div class="section-head">
+              <span id="originEyebrow" class="eyebrow">Release Origin</span>
+              <span id="simYearBadge" class="year-pill">Year 0.0</span>
+            </div>
+            <div id="originTitle" class="origin-title">New York, USA</div>
+            <div id="originSub" class="origin-sub">Hudson River → North Atlantic Patch</div>
+            <div class="coastal-strip">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span id="coastalLiveText">Loading live coastal wind &amp; swell...</span>
+            </div>
           </div>
-          <div id="originTitle" class="origin-title">New York, USA</div>
-          <div id="originSub" class="origin-sub">Hudson River → North Atlantic Patch</div>
 
-          <!-- LIVE REAL-TIME COASTAL CONDITIONS (Open-Meteo) -->
-          <div id="coastalLiveStrip" class="coastal-strip">
-            <span class="live-dot" aria-hidden="true"></span>
-            <span id="coastalLiveText">Loading live coastal wind &amp; swell...</span>
-          </div>
-        </div>
-
-        <!-- REVERSE MODE ONLY: WHERE YOUR BEACH'S TRASH COMES FROM -->
-        <div id="sourcesPanel" class="panel-section hidden">
-          <div class="section-head">
-            <span class="eyebrow">Where This Beach's Trash Comes From</span>
-            <span class="muted-tag">Est. transit</span>
-          </div>
-          <div id="sourcesList" class="sources-list"></div>
-        </div>
-
-        <div class="metrics-grid">
-          <div class="metric">
-            <span>Avg. Distance</span>
-            <strong id="statDist">0 km</strong>
-          </div>
-          <div class="metric">
-            <span id="statGyreLabel">Trapped in Gyre</span>
-            <strong id="statGyre">0%</strong>
-          </div>
-          <div class="metric">
-            <span>UV Micro-Shards</span>
-            <strong id="statShards">1×</strong>
-          </div>
-          <div class="metric">
-            <span>Intercepted</span>
-            <strong id="statSaved" class="good-val">0%</strong>
+          <!-- 3-TAB NAVIGATION (ELIMINATES LONG SCROLL CLUTTER) -->
+          <div class="side-tabs" role="tablist" aria-label="Workspace panels">
+            <button class="side-tab active" data-tab="simulate" type="button">Simulate</button>
+            <button class="side-tab" data-tab="agents" type="button">AI Agents</button>
+            <button class="side-tab" data-tab="sanctuaries" type="button">Sanctuaries <span id="crossedCountBadge" class="tab-badge">0</span></button>
           </div>
         </div>
 
-        <div class="panel-section">
-          <span class="eyebrow">Debris Material</span>
-          <div id="plasticGrid" class="plastic-grid"></div>
-          <p id="plasticNote" class="note-text"></p>
+        <!-- TAB 1: SIMULATE -->
+        <div id="tab-simulate" class="tab-pane active">
+          <div id="sourcesPanel" class="panel-section hidden">
+            <div class="section-head">
+              <span class="eyebrow">Where This Beach's Trash Comes From</span>
+              <span class="muted-tag">Est. transit</span>
+            </div>
+            <div id="sourcesList" class="sources-list"></div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric">
+              <span>Avg. Distance</span>
+              <strong id="statDist">0 km</strong>
+            </div>
+            <div class="metric">
+              <span id="statGyreLabel">Gyre Capture</span>
+              <strong id="statGyre">0%</strong>
+            </div>
+            <div class="metric">
+              <span>UV Micro-Shards</span>
+              <strong id="statShards">1×</strong>
+            </div>
+            <div class="metric">
+              <span>Intercepted</span>
+              <strong id="statSaved" class="good-val">0%</strong>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <span class="eyebrow">Debris Material</span>
+            <div id="plasticGrid" class="plastic-grid"></div>
+            <p id="plasticNote" class="note-text"></p>
+          </div>
+
+          <div class="panel-section">
+            <div class="section-head">
+              <span class="eyebrow">Upstream Interventions</span>
+              <span id="preventedTag" class="good-tag">0% prevented</span>
+            </div>
+            <div class="toggle-list">
+              <label class="fix-row">
+                <input id="fixInterceptor" type="checkbox" />
+                <div>
+                  <strong>River Mouth Interceptor</strong>
+                  <span>Floating boom traps ~78% of buoyant debris at outlet</span>
+                </div>
+              </label>
+              <label class="fix-row">
+                <input id="fixBioswale" type="checkbox" />
+                <div>
+                  <strong>Storm-Drain Bioswales</strong>
+                  <span>Captures ~62% of tire dust &amp; synthetic microfibers</span>
+                </div>
+              </label>
+              <label class="fix-row">
+                <input id="fixPolicy" type="checkbox" />
+                <div>
+                  <strong>Single-Use Bottle Swap</strong>
+                  <span>Cuts buoyant PET beverage outflow at source by ~45%</span>
+                </div>
+              </label>
+            </div>
+          </div>
         </div>
 
-        <div class="panel-section">
-          <div class="section-head">
-            <span class="eyebrow">Upstream Interventions</span>
-            <span id="preventedTag" class="good-tag">0% prevented</span>
+        <!-- TAB 2: MULTI-AGENT AI WATERSHED INTELLIGENCE -->
+        <div id="tab-agents" class="tab-pane">
+          <div class="agent-hero">
+            <div class="section-head">
+              <span class="eyebrow">Coastal &amp; Marine Safety Index</span>
+              <span id="agentRiskBand" class="risk-pill">Evaluating</span>
+            </div>
+            <div class="risk-meter-row">
+              <strong id="agentRiskScore" class="risk-number">--</strong>
+              <span class="risk-denom">/ 100</span>
+              <button id="runAgentsBtn" class="btn btn-primary btn-sm" type="button" style="margin-left:auto">Refresh Analysis</button>
+            </div>
+            <div class="risk-track"><div id="agentRiskFill" class="risk-fill" style="width:0%"></div></div>
+            <span id="agentEngineLabel" class="muted-small">3-Agent Physics-Grounded Pipeline</span>
           </div>
-          <p class="note-text">Toggle real engineering fixes to trap plastic at the river mouth before it enters open-ocean currents.</p>
-          <div class="toggle-list">
-            <label class="fix-row">
-              <input id="fixInterceptor" type="checkbox" />
-              <div>
-                <strong>River Mouth Interceptor</strong>
-                <span>Solar floating barrier captures ~78% of buoyant river debris</span>
-              </div>
-            </label>
-            <label class="fix-row">
-              <input id="fixBioswale" type="checkbox" />
-              <div>
-                <strong>Storm-Drain Bioswales &amp; Filters</strong>
-                <span>Traps ~62% of road tire dust &amp; laundry microfibers</span>
-              </div>
-            </label>
-            <label class="fix-row">
-              <input id="fixPolicy" type="checkbox" />
-              <div>
-                <strong>Single-Use Bottle Swap</strong>
-                <span>Cuts buoyant PET beverage waste at source by ~45%</span>
-              </div>
-            </label>
-          </div>
-        </div>
 
-        <!-- COMMUNITY ACTION BRIEF TRIGGER -->
-        <div class="panel-section">
+          <div id="agentCards" class="agent-cards"></div>
+
+          <div class="limit-box">
+            <span class="eyebrow">Model Guardrails &amp; Limitations</span>
+            <p id="agentLimitation" class="note-text">Surface-layer 2D advection captures windage, western boundary jets, and subtropical Ekman convergence, but does not resolve vertical sinking or sub-kilometer tidal eddies.</p>
+          </div>
+
           <button id="openBriefBtn" class="btn btn-action-brief" type="button">
-            <span>Generate Local Watershed Action Brief</span>
+            <span>Open Community &amp; Municipal Action Brief</span>
             <span aria-hidden="true">→</span>
           </button>
         </div>
 
-        <div class="panel-section">
-          <span class="eyebrow">Marine Sanctuaries Crossed</span>
-          <div id="wildlifeList" class="wildlife-list">
-            <span class="muted-small">Drop debris or let currents run to track crossed sanctuaries.</span>
+        <!-- TAB 3: MARINE SANCTUARIES & WILDLIFE -->
+        <div id="tab-sanctuaries" class="tab-pane">
+          <div class="panel-section">
+            <span class="eyebrow">Crossed by Current Plume</span>
+            <div id="wildlifeList" class="wildlife-list">
+              <span class="muted-small">Let the plume drift or click any sanctuary below to inspect affected wildlife.</span>
+            </div>
+          </div>
+
+          <div class="panel-section">
+            <span class="eyebrow">All 15 Global Marine Sanctuaries</span>
+            <div id="allSanctuariesList" class="wildlife-list"></div>
           </div>
         </div>
       </aside>
 
-      <!-- FULL-BLEED 60 FPS OCEAN FLOW-FIELD MAP -->
+      <!-- FULL-BLEED 60 FPS BATHYMETRIC OCEAN ATLAS -->
       <main class="map-stage">
         <canvas id="oceanCanvas"></canvas>
 
-        <div class="map-hint">Click anywhere to trace · Scroll to zoom · Drag to pan · Click any sanctuary ring for wildlife photos</div>
+        <div class="map-hint">Click anywhere on Earth to trace · Scroll to zoom · Drag to pan · Click any sanctuary ring</div>
 
-        <!-- LIVE HOVER TELEMETRY TOOLTIP -->
         <div id="mapTooltip" class="map-tooltip hidden" aria-hidden="true"></div>
 
-        <!-- EDITORIAL ATLAS LEGEND -->
+        <!-- COMPACT ATLAS LEGEND (ABOVE DOCK, ZERO OVERLAP) -->
         <div class="map-legend">
-          <div class="leg-item"><span class="leg-dot leg-plume"></span><span id="legPlumeLabel">Drifting Plume</span></div>
-          <div class="leg-item"><span class="leg-dot leg-saved"></span><span>Intercepted</span></div>
-          <div class="leg-item"><span class="leg-ring"></span><span>Marine Sanctuary</span></div>
+          <div class="leg-item"><span id="legPlumeDot" class="leg-dot leg-plume"></span><span id="legPlumeLabel">Drifting Plume</span></div>
+          <div class="leg-item"><span class="leg-dot leg-saved"></span><span>Intercepted Boom</span></div>
+          <div class="leg-item"><span class="leg-ring"></span><span>Sanctuary</span></div>
           <div class="leg-item"><span class="leg-gyre"></span><span>Gyre Patch</span></div>
         </div>
 
@@ -168,13 +203,12 @@
           <div id="habSpeciesGrid" class="hab-species-grid"></div>
         </div>
 
-        <!-- BOTTOM TIMELINE & LAYER DOCK -->
+        <!-- STREAMLINED, NON-REDUNDANT BOTTOM DOCK -->
         <div class="map-dock">
           <div class="dock-group">
             <button id="playPauseBtn" class="btn btn-primary btn-sm" type="button">Pause</button>
-            <button id="speedBtn" class="btn btn-ghost btn-sm" type="button">1× Speed</button>
-            <button id="relaunchBtn" class="btn btn-ghost btn-sm" type="button">Relaunch</button>
-            <button id="resetViewBtn" class="btn btn-ghost btn-sm" type="button">Reset Zoom</button>
+            <button id="speedBtn" class="btn btn-ghost btn-sm" type="button">1×</button>
+            <button id="resetBtn" class="btn btn-ghost btn-sm" type="button" title="Reset plume and globe zoom">Reset</button>
           </div>
 
           <span class="dock-sep"></span>
@@ -188,7 +222,7 @@
 
           <div class="dock-group">
             <button id="layerCurrents" class="layer-btn active" type="button">Currents</button>
-            <button id="layerGyres" class="layer-btn active" type="button">5 Gyres</button>
+            <button id="layerGyres" class="layer-btn active" type="button">Gyres</button>
             <button id="layerWildlife" class="layer-btn active" type="button">Sanctuaries</button>
           </div>
         </div>
@@ -196,7 +230,7 @@
     </div>
   </div>
 
-  <!-- LOCAL WATERSHED ACTION & CLEANUP BRIEF MODAL -->
+  <!-- COMMUNITY & MUNICIPAL ACTION BRIEF MODAL -->
   <div id="briefModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="briefModalTitle">
     <div class="modal-card">
       <div class="modal-head">
@@ -210,8 +244,8 @@
       <div id="briefSummaryGrid" class="brief-summary-grid"></div>
 
       <div class="brief-body">
-        <label class="eyebrow" for="briefTextOutput">Ready-to-Share Local Outreach &amp; Cleanup Note</label>
-        <textarea id="briefTextOutput" rows="9" readonly></textarea>
+        <label class="eyebrow" for="briefTextOutput">Ready-to-Share Local Outreach &amp; Cleanup Brief</label>
+        <textarea id="briefTextOutput" rows="10" readonly></textarea>
       </div>
 
       <div class="brief-resources">

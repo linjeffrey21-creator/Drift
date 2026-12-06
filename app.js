@@ -1,11 +1,11 @@
-// Drift — Daylight Oceanographic Atlas, Major Rivers, Named Currents,
-// Live Coastal Telemetry, Timeline Scrubber, 15 Multi-Species Sanctuaries & Local Action Brief
+// Drift — S-Tier Daylight Physical Oceanographic Atlas, Material-Specific Plastic Plumes,
+// Reverse Beach-Trash Origin Callouts, Live Coastal Forcing & 3-Agent Watershed Intelligence
 
 import {
   PRESET_CITIES,
   CITY_CATALOG,
-  MAJOR_RIVERS,
   CURRENT_LABELS,
+  OCEAN_BASIN_LABELS,
   GYRE_CENTERS,
   WILDLIFE_ZONES,
   SPECIES_DB,
@@ -22,15 +22,15 @@ import {
   classifySourceRegion,
   stepDrifter,
 } from './js/ocean-physics.js';
+import { buildAtlasCaches } from './js/atlas-renderer.js';
+import { runWatershedAgents } from './js/ai-agents.js';
 
 const canvas = document.getElementById('oceanCanvas');
 const ctx = canvas.getContext('2d');
 const trailCanvas = document.createElement('canvas');
 const trailCtx = trailCanvas.getContext('2d');
-const landCache = document.createElement('canvas');
-landCache.width = 2400;
-landCache.height = 1200;
-const landCtx = landCache.getContext('2d');
+let oceanCache = null;
+let landCache = null;
 
 // DOM refs
 const searchForm = document.getElementById('searchForm');
@@ -61,8 +61,20 @@ const fixInterceptor = document.getElementById('fixInterceptor');
 const fixBioswale = document.getElementById('fixBioswale');
 const fixPolicy = document.getElementById('fixPolicy');
 const wildlifeList = document.getElementById('wildlifeList');
+const allSanctuariesList = document.getElementById('allSanctuariesList');
+const crossedCountBadge = document.getElementById('crossedCountBadge');
+
+// AI Agent tab refs
+const agentRiskScore = document.getElementById('agentRiskScore');
+const agentRiskBand = document.getElementById('agentRiskBand');
+const agentRiskFill = document.getElementById('agentRiskFill');
+const agentEngineLabel = document.getElementById('agentEngineLabel');
+const agentCards = document.getElementById('agentCards');
+const agentLimitation = document.getElementById('agentLimitation');
+const runAgentsBtn = document.getElementById('runAgentsBtn');
 
 const mapTooltip = document.getElementById('mapTooltip');
+const legPlumeDot = document.getElementById('legPlumeDot');
 const legPlumeLabel = document.getElementById('legPlumeLabel');
 const habitatCard = document.getElementById('habitatCard');
 const closeHabitatBtn = document.getElementById('closeHabitatBtn');
@@ -72,8 +84,7 @@ const habSpeciesGrid = document.getElementById('habSpeciesGrid');
 
 const playPauseBtn = document.getElementById('playPauseBtn');
 const speedBtn = document.getElementById('speedBtn');
-const relaunchBtn = document.getElementById('relaunchBtn');
-const resetViewBtn = document.getElementById('resetViewBtn');
+const resetBtn = document.getElementById('resetBtn');
 const yearScrubber = document.getElementById('yearScrubber');
 const scrubLabel = document.getElementById('scrubLabel');
 const layerCurrents = document.getElementById('layerCurrents');
@@ -104,6 +115,7 @@ const state = {
   direction: 1, // 1 = Forward (+10y), -1 = Reverse (-10y)
   speedMult: 1,
   simYears: 0,
+  pulsePhase: 0,
   plasticKey: 'bottle',
   showCurrents: true,
   showGyres: true,
@@ -111,7 +123,11 @@ const state = {
   selectedHabitat: null,
   coastalWeather: null,
   latestSources: [],
+  latestSourceClusters: [],
   latestCrossed: [],
+  latestMetrics: { avgDist: 0, gyrePct: 0, shards: 1, interceptPct: 0 },
+  activeInterventions: [],
+  latestAgentReport: null,
   origin: {
     name: PRESET_CITIES[0].name,
     river: PRESET_CITIES[0].river,
@@ -128,8 +144,8 @@ const state = {
 
 function computeMapBox() {
   const padX = 24;
-  const padTop = 50;
-  const padBot = 66;
+  const padTop = 48;
+  const padBot = 64;
   const availW = Math.max(320, state.width - padX * 2);
   const availH = Math.max(200, state.height - padTop - padBot);
   let w = availW;
@@ -202,77 +218,9 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// Daylight National-Geographic Style Landmasses + Shallow Turquoise Shelf + Major World Rivers
-function renderHighResLandCache(geojson) {
-  const lw = landCache.width;
-  const lh = landCache.height;
-  landCtx.clearRect(0, 0, lw, lh);
-
-  const traceAll = () => {
-    landCtx.beginPath();
-    for (const feat of geojson.features) {
-      const geom = feat.geometry;
-      const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
-      for (const poly of polys) {
-        for (const ring of poly) {
-          ring.forEach(([lon, lat], idx) => {
-            const x = ((lon + 180) / 360) * lw;
-            const y = ((90 - lat) / 180) * lh;
-            if (idx === 0) landCtx.moveTo(x, y);
-            else landCtx.lineTo(x, y);
-          });
-          landCtx.closePath();
-        }
-      }
-    }
-  };
-
-  // Shallow turquoise coastal shelf glow
-  traceAll();
-  landCtx.save();
-  landCtx.shadowColor = 'rgba(218, 243, 248, 0.95)';
-  landCtx.shadowBlur = 18;
-  landCtx.fillStyle = '#e8e3d6';
-  landCtx.fill();
-  landCtx.restore();
-
-  // Warm matte-parchment atlas continents
-  const landGrad = landCtx.createLinearGradient(0, 0, 0, lh);
-  landGrad.addColorStop(0, '#eeebe3');
-  landGrad.addColorStop(0.5, '#e7e1d3');
-  landGrad.addColorStop(1, '#f0eee8');
-  traceAll();
-  landCtx.fillStyle = landGrad;
-  landCtx.fill();
-
-  // Major plastic-carrying world river arteries
-  landCtx.save();
-  landCtx.strokeStyle = 'rgba(72, 134, 174, 0.58)';
-  landCtx.lineWidth = 1.65;
-  landCtx.lineCap = 'round';
-  landCtx.lineJoin = 'round';
-  for (const riv of MAJOR_RIVERS) {
-    landCtx.beginPath();
-    riv.pts.forEach(([lon, lat], idx) => {
-      const x = ((lon + 180) / 360) * lw;
-      const y = ((90 - lat) / 180) * lh;
-      if (idx === 0) landCtx.moveTo(x, y);
-      else landCtx.lineTo(x, y);
-    });
-    landCtx.stroke();
-  }
-  landCtx.restore();
-
-  // Crisp cartographic shoreline contour
-  traceAll();
-  landCtx.strokeStyle = '#8fa3ad';
-  landCtx.lineWidth = 1.4;
-  landCtx.stroke();
-}
-
 function initAmbientFlow() {
   state.ambient = [];
-  for (let i = 0; i < 2400; i++) state.ambient.push(spawnAmbientParticle());
+  for (let i = 0; i < 2600; i++) state.ambient.push(spawnAmbientParticle());
 }
 
 function spawnAmbientParticle() {
@@ -286,13 +234,23 @@ function spawnAmbientParticle() {
 
 function computeInterceptRate() {
   let remain = 1.0;
-  if (fixInterceptor.checked) remain *= 0.22;
-  if (fixBioswale.checked) remain *= state.plasticKey === 'tire' || state.plasticKey === 'microfiber' ? 0.32 : 0.72;
-  if (fixPolicy.checked) remain *= state.plasticKey === 'bottle' ? 0.55 : 0.85;
+  const fixes = [];
+  if (fixInterceptor.checked) {
+    remain *= 0.22;
+    fixes.push('River Mouth Interceptor');
+  }
+  if (fixBioswale.checked) {
+    remain *= state.plasticKey === 'tire' || state.plasticKey === 'microfiber' ? 0.32 : 0.72;
+    fixes.push('Storm-Drain Bioswales');
+  }
+  if (fixPolicy.checked) {
+    remain *= state.plasticKey === 'bottle' ? 0.55 : 0.85;
+    fixes.push('Single-Use Bottle Swap');
+  }
+  state.activeInterventions = fixes;
   return Math.min(0.96, 1 - remain);
 }
 
-// Fetch live real-time coastal wind & wave conditions via Open-Meteo (free, no key)
 let weatherReqId = 0;
 async function fetchLiveCoastalConditions(lon, lat) {
   const reqId = ++weatherReqId;
@@ -322,13 +280,14 @@ async function fetchLiveCoastalConditions(lon, lat) {
     if (reqId !== weatherReqId) return;
     const { cmS, compass: curDir } = sampleCurrentSpeedCmS(lon, lat);
     state.coastalWeather = { cmS, curDir };
-    coastalLiveText.textContent = `Model current: ${Math.round(cmS)} cm/s ${curDir} at outlet`;
+    coastalLiveText.textContent = `Current: ${Math.round(cmS)} cm/s ${curDir} at outlet`;
   }
 }
 
 function releasePlume(lon, lat, label = null, riverLabel = null, explicitOutlet = null) {
   const [outLon, outLat] = explicitOutlet || findNearestOceanPoint(lon, lat);
   const { gyre } = nearestGyre(outLon, outLat);
+  const pCfg = PLASTIC_TYPES[state.plasticKey];
 
   state.origin = {
     name: label || `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`,
@@ -344,11 +303,12 @@ function releasePlume(lon, lat, label = null, riverLabel = null, explicitOutlet 
     ? `Tracing backward −10 yrs from ${state.origin.river}`
     : `${state.origin.river} → ${gyre.name}`;
   sourcesPanel.classList.toggle('hidden', state.direction > 0);
-  statGyreLabel.textContent = state.direction < 0 ? 'From Open Gyre' : 'Trapped in Gyre';
-  legPlumeLabel.textContent = state.direction < 0 ? 'Back-Tracked Path' : 'Drifting Plume';
+  statGyreLabel.textContent = state.direction < 0 ? 'From Open Gyre' : 'Gyre Capture';
+  legPlumeLabel.textContent = state.direction < 0 ? 'Back-Tracked Corridor' : `${pCfg.name} Plume`;
+  legPlumeDot.style.background = state.direction < 0 ? '#0d6e7a' : pCfg.color;
 
   const interceptRate = computeInterceptRate();
-  const totalCount = 130;
+  const totalCount = 140;
   const interceptedCount = Math.round(totalCount * interceptRate);
 
   state.simYears = 0;
@@ -361,14 +321,16 @@ function releasePlume(lon, lat, label = null, riverLabel = null, explicitOutlet 
     const startLatRaw = outLat + (Math.random() - 0.5) * 1.8;
     const sLon = isLand(startLonRaw, startLatRaw) ? outLon : startLonRaw;
     const sLat = isLand(startLonRaw, startLatRaw) ? outLat : startLatRaw;
+    const angle = Math.random() * Math.PI * 2;
+    const rad = 0.4 + Math.random() * 1.25;
     state.drifters.push({
       startLon: sLon,
       startLat: sLat,
       lon: sLon,
       lat: sLat,
-      // Small offset around river mouth so intercepted particles are visibly trapped at source
-      trapLon: outLon + (Math.random() - 0.5) * 1.2,
-      trapLat: outLat + (Math.random() - 0.5) * 0.9,
+      trapLon: outLon + Math.cos(angle) * rad * 1.1,
+      trapLat: outLat + Math.sin(angle) * rad * 0.75,
+      seed: Math.random(),
       trail: [[sLon, sLat]],
       distKm: 0,
       beached: false,
@@ -381,9 +343,9 @@ function releasePlume(lon, lat, label = null, riverLabel = null, explicitOutlet 
   lastCrossedKey = '';
   updateTelemetry();
   fetchLiveCoastalConditions(outLon, outLat);
+  refreshAgents();
 }
 
-// Fast-forward or rewind cleanly to any target year (0.0 -> 10.0) when user drags scrubber
 function scrubToYear(targetYear) {
   const pCfg = PLASTIC_TYPES[state.plasticKey];
   state.simYears = 0;
@@ -407,6 +369,7 @@ function scrubToYear(targetYear) {
   }
   lastCrossedKey = '';
   updateTelemetry();
+  refreshAgents();
 }
 
 function openHabitatInspector(wz, shouldZoom = true) {
@@ -435,6 +398,28 @@ function openHabitatInspector(wz, shouldZoom = true) {
   if (shouldZoom) zoomToLonLat(wz.lon, wz.lat, 2.5);
 }
 
+function renderSanctuaryCard(wz, isCrossed) {
+  const thumbs = wz.species
+    .map(k => `<img src="${SPECIES_DB[k].photo}" alt="${SPECIES_DB[k].name}" />`)
+    .join('');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'wildlife-chip' + (isCrossed ? ' crossed' : '');
+  btn.innerHTML = `
+    <div>
+      <strong>${wz.name}</strong>
+      <span>${isCrossed ? `${wz.species.length} species exposed · inspect` : `${wz.region} · ${wz.species.length} species`}</span>
+    </div>
+    <div class="thumb-stack">${thumbs}</div>`;
+  btn.addEventListener('click', () => openHabitatInspector(wz, true));
+  return btn;
+}
+
+function renderAllSanctuaries() {
+  allSanctuariesList.innerHTML = '';
+  WILDLIFE_ZONES.forEach(wz => allSanctuariesList.appendChild(renderSanctuaryCard(wz, false)));
+}
+
 let lastCrossedKey = '';
 function updateTelemetry() {
   const total = state.drifters.length || 1;
@@ -457,6 +442,7 @@ function updateTelemetry() {
   const gyrePct = active.length ? Math.round((inGyre / active.length) * 100) : 0;
   const pCfg = PLASTIC_TYPES[state.plasticKey];
   const shards = Math.max(1, Math.round(1 + Math.pow(state.simYears, 1.85) * 180 * pCfg.fragRate));
+  state.latestMetrics = { avgDist, gyrePct, shards, interceptPct };
 
   simYearBadge.textContent = state.direction < 0 ? `−Year ${state.simYears.toFixed(1)}` : `Year ${state.simYears.toFixed(1)}`;
   scrubLabel.textContent = state.direction < 0 ? `−Yr ${state.simYears.toFixed(1)}` : `Yr ${state.simYears.toFixed(1)}`;
@@ -468,22 +454,28 @@ function updateTelemetry() {
   statSaved.textContent = `${interceptPct}%`;
   preventedTag.textContent = `${interceptPct}% prevented`;
 
-  // In Reverse Mode (-10y), tally upstream source regions & average transit time!
+  // Reverse Mode (-10y): rank upstream source regions + compute map centroid callouts
   if (state.direction < 0 && active.length) {
     const groups = new Map();
     for (const d of active) {
       const reg = d.sourceRegion || classifySourceRegion(d.lon, d.lat, state.origin.outletLon, state.origin.outletLat);
-      if (!groups.has(reg)) groups.set(reg, { count: 0, yrSum: 0 });
+      if (!groups.has(reg)) groups.set(reg, { count: 0, yrSum: 0, lonSum: 0, latSum: 0 });
       const g = groups.get(reg);
       g.count += 1;
       g.yrSum += d.transitYears ?? state.simYears;
+      g.lonSum += d.lon;
+      g.latSum += d.lat;
     }
     const ranked = [...groups.entries()].sort((a, b) => b[1].count - a[1].count).slice(0, 4);
     state.latestSources = ranked.map(([reg, g]) => ({
       region: reg,
       pct: Math.round((g.count / active.length) * 100),
       avgYr: (g.yrSum / g.count).toFixed(1),
+      lon: g.lonSum / g.count,
+      lat: g.latSum / g.count,
     }));
+    state.latestSourceClusters = state.latestSources.filter(s => s.pct >= 12).slice(0, 2);
+
     sourcesList.innerHTML = state.latestSources
       .map((s) => `
         <div class="source-bar-row">
@@ -499,6 +491,7 @@ function updateTelemetry() {
       .join('');
   } else {
     state.latestSources = [];
+    state.latestSourceClusters = [];
   }
 
   const crossedKey = [...crossedIds].sort().join('|');
@@ -506,105 +499,102 @@ function updateTelemetry() {
     lastCrossedKey = crossedKey;
     const matched = WILDLIFE_ZONES.filter(wz => crossedIds.has(wz.name));
     state.latestCrossed = matched;
+    crossedCountBadge.textContent = String(matched.length);
     if (!matched.length) {
-      wildlifeList.innerHTML = `<span class="muted-small">Click any of the ${WILDLIFE_ZONES.length} marine sanctuaries on the map or let the plume drift to inspect affected wildlife.</span>`;
+      wildlifeList.innerHTML = `<span class="muted-small">No sanctuaries intersected yet — let the plume drift or inspect any sanctuary below.</span>`;
     } else {
       wildlifeList.innerHTML = '';
-      matched.forEach((wz) => {
-        const thumbs = wz.species
-          .map(k => `<img src="${SPECIES_DB[k].photo}" alt="${SPECIES_DB[k].name}" />`)
-          .join('');
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'wildlife-chip';
-        btn.innerHTML = `
-          <div>
-            <strong>${wz.name}</strong>
-            <span>${wz.species.length} species affected · inspect</span>
-          </div>
-          <div class="thumb-stack">${thumbs}</div>`;
-        btn.addEventListener('click', () => openHabitatInspector(wz, true));
-        wildlifeList.appendChild(btn);
-      });
+      matched.forEach(wz => wildlifeList.appendChild(renderSanctuaryCard(wz, true)));
     }
   }
 }
 
-// --- Generate City-Specific Community & Municipal Watershed Action Brief ---
+let agentReqId = 0;
+async function refreshAgents() {
+  const id = ++agentReqId;
+  runAgentsBtn.textContent = 'Running...';
+  runAgentsBtn.disabled = true;
+  const report = await runWatershedAgents(state, state.latestMetrics);
+  if (id !== agentReqId) return;
+  state.latestAgentReport = report;
+
+  agentRiskScore.textContent = String(report.riskScore);
+  agentRiskBand.textContent = report.riskBand;
+  agentRiskBand.className =
+    'risk-pill ' + (report.riskScore >= 72 ? 'high' : report.riskScore < 45 ? 'good' : '');
+  agentRiskFill.style.width = `${report.riskScore}%`;
+  agentRiskFill.style.background =
+    report.riskScore >= 72 ? '#d94826' : report.riskScore < 45 ? '#15803d' : '#b45309';
+  agentEngineLabel.textContent = report.engine;
+  agentLimitation.textContent = report.limitation;
+
+  agentCards.innerHTML = report.agents
+    .map(
+      (a) => `
+      <div class="agent-card">
+        <div class="agent-card-head">
+          <strong>${a.name}</strong>
+          <span class="agent-role">${a.role}</span>
+        </div>
+        <p>${a.summary}</p>
+      </div>`
+    )
+    .join('');
+
+  runAgentsBtn.textContent = 'Refresh Analysis';
+  runAgentsBtn.disabled = false;
+}
+
 function openActionBriefModal() {
   const pCfg = PLASTIC_TYPES[state.plasticKey];
-  const interceptPct = Math.round(computeInterceptRate() * 100);
-  const activeFixes = [];
-  if (fixInterceptor.checked) activeFixes.push('River Mouth Interceptor (~78% capture)');
-  if (fixBioswale.checked) activeFixes.push('Storm-Drain Bioswales & Filters (~62% microfiber/tire capture)');
-  if (fixPolicy.checked) activeFixes.push('Single-Use Bottle Swap (~45% source cut)');
-
+  const interceptPct = state.latestMetrics.interceptPct;
   const modeTitle = state.direction < 0 ? 'Beach Trash Origins Brief' : 'Downstream Plastic Trajectory Brief';
   briefModalTitle.textContent = `${state.origin.name} — ${modeTitle}`;
 
   briefSummaryGrid.innerHTML = `
     <div class="brief-stat"><span>Watershed Outlet</span><strong>${state.origin.river}</strong></div>
-    <div class="brief-stat"><span>Debris Tracked</span><strong>${pCfg.name} (${statDist.textContent})</strong></div>
+    <div class="brief-stat"><span>Safety Risk Index</span><strong>${state.latestAgentReport?.riskScore ?? '--'} / 100</strong></div>
     <div class="brief-stat"><span>Upstream Capture</span><strong>${interceptPct}% prevented</strong></div>`;
 
   const lines = [
     `WATERSHED ACTION BRIEF: ${state.origin.name.toUpperCase()}`,
     `Outlet: ${state.origin.river} (${state.origin.outletLat.toFixed(2)}°, ${state.origin.outletLon.toFixed(2)}°)`,
-    `Simulation: ${state.direction < 0 ? 'Reverse Beach-Trash Back-Track (−' : 'Forward Ocean Drift (+'}${state.simYears.toFixed(1)} yrs) · Material: ${pCfg.name}`,
-    state.coastalWeather?.windKmh != null
-      ? `Live Coastal Conditions: Wind ${Math.round(state.coastalWeather.windKmh)} km/h ${state.coastalWeather.compass}, Current ${Math.round(state.coastalWeather.cmS)} cm/s ${state.coastalWeather.curDir}`
-      : `Modeled Outlet Current: ${Math.round(sampleCurrentSpeedCmS(state.origin.outletLon, state.origin.outletLat).cmS)} cm/s`,
+    `Mode: ${state.direction < 0 ? 'Reverse Beach Origins (−' : 'Forward Drift (+'}${state.simYears.toFixed(1)} yrs) · Material: ${pCfg.name}`,
     '',
   ];
-
-  if (state.direction < 0 && state.latestSources.length) {
-    lines.push('TOP ESTIMATED UPSTREAM TRASH CORRIDORS REACHING THIS COAST:');
-    state.latestSources.forEach(s => lines.push(`  - ${s.region}: ${s.pct}% (~${s.avgYr} yr transit)`));
-    lines.push('');
-  } else {
-    lines.push(`PROJECTED OCEAN IMPACT AT YEAR ${state.simYears.toFixed(1)}:`);
-    lines.push(`  - Average Drift Distance: ${statDist.textContent} | Gyre Accumulation: ${statGyre.textContent}`);
-    lines.push(`  - Estimated UV Fragmentation: ${statShards.textContent} micro-shards per item`);
-    if (state.latestCrossed.length) {
-      lines.push(`  - Marine Sanctuaries Crossed: ${state.latestCrossed.map(w => w.name).join(', ')}`);
+  if (state.latestAgentReport?.agents) {
+    for (const a of state.latestAgentReport.agents) {
+      lines.push(`${a.name.toUpperCase()}:`);
+      lines.push(`  ${a.summary}`);
+      lines.push('');
     }
-    lines.push('');
+    lines.push(`MODEL LIMITATION: ${state.latestAgentReport.limitation}`);
   }
-
-  lines.push('RECOMMENDED LOCAL INTERVENTIONS:');
-  if (activeFixes.length) {
-    lines.push(`  Selected package prevents ~${interceptPct}% of plastic from entering open-ocean currents:`);
-    activeFixes.forEach(f => lines.push(`  - ${f}`));
-  } else {
-    lines.push('  - Pair a floating River Mouth Interceptor with Storm-Drain Bioswales to cut outflow by 80%+ before it reaches open ocean.');
-  }
-  lines.push('');
-  lines.push('Generated via Drift Global Ocean Plastic Atlas (Natural Earth 50m + Open-Meteo + iNaturalist).');
-
   briefTextOutput.value = lines.join('\n');
   copyBriefBtn.textContent = 'Copy Brief Text';
   briefModal.classList.remove('hidden');
 }
 
-// --- Render 60 FPS Daylight Oceanographic Atlas ---
+// --- Render 60 FPS S-Tier Daylight Physical Oceanographic Atlas ---
 function drawFrame(dtSec) {
   const w = state.width;
   const h = state.height;
   const b = state.mapBox;
+  state.pulsePhase += dtSec * 3.0;
 
   const damp = 1 - Math.exp(-9 * dtSec);
   state.zoom += (state.goalZoom - state.zoom) * damp;
   state.panX += (state.goalPanX - state.panX) * damp;
   state.panY += (state.goalPanY - state.panY) * damp;
 
-  // 1. Update crisp white ocean current streamlines on trailCanvas
+  // 1. Silky animated ocean current streamlines on trailCanvas
   if (state.showCurrents) {
     trailCtx.globalCompositeOperation = 'destination-out';
-    trailCtx.fillStyle = 'rgba(0, 0, 0, 0.11)';
+    trailCtx.fillStyle = 'rgba(0, 0, 0, 0.10)';
     trailCtx.fillRect(0, 0, w, h);
     trailCtx.globalCompositeOperation = 'source-over';
 
-    trailCtx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+    trailCtx.strokeStyle = 'rgba(255, 255, 255, 0.54)';
     trailCtx.lineWidth = 1.05;
     trailCtx.beginPath();
 
@@ -630,29 +620,34 @@ function drawFrame(dtSec) {
     trailCtx.stroke();
   }
 
-  // 2. Daylight Atlas Backdrop
-  ctx.fillStyle = '#ddebf3';
+  // 2. Crisp Daylight Atlas Margin Backdrop
+  ctx.fillStyle = '#d8e7f1';
   ctx.fillRect(0, 0, w, h);
 
   ctx.save();
   ctx.translate(state.panX, state.panY);
   ctx.scale(state.zoom, state.zoom);
 
-  // Full-globe sunlit bathymetric ocean rectangle
-  const oceanGrad = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
-  oceanGrad.addColorStop(0, '#a6cde3');
-  oceanGrad.addColorStop(0.5, '#7cb2d4');
-  oceanGrad.addColorStop(1, '#9ac4de');
-  ctx.fillStyle = oceanGrad;
-  ctx.fillRect(b.x, b.y, b.w, b.h);
+  // Physical Bathymetric Ocean Floor (ridges, trenches, basins)
+  if (oceanCache) {
+    ctx.drawImage(oceanCache, b.x, b.y, b.w, b.h);
+  } else {
+    ctx.fillStyle = '#85b7d6';
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+  }
 
-  // Subtle atlas border & graticule
-  ctx.strokeStyle = 'rgba(21, 37, 51, 0.10)';
-  ctx.lineWidth = 1 / state.zoom;
+  // Fine Cartographic Graticule + Latitude Labels
+  ctx.strokeStyle = 'rgba(20, 36, 51, 0.10)';
+  ctx.lineWidth = 0.85 / state.zoom;
   ctx.strokeRect(b.x, b.y, b.w, b.h);
+  ctx.font = `600 ${Math.max(6, 7.5 / Math.sqrt(state.zoom))}px -apple-system, sans-serif`;
+  ctx.fillStyle = 'rgba(20, 36, 51, 0.36)';
+  ctx.textAlign = 'left';
   for (let lat = -60; lat <= 60; lat += 30) {
     const [, y] = lonLatToWorld(0, lat);
     ctx.beginPath(); ctx.moveTo(b.x, y); ctx.lineTo(b.x + b.w, y); ctx.stroke();
+    const lbl = lat === 0 ? 'EQ' : `${Math.abs(lat)}°${lat > 0 ? 'N' : 'S'}`;
+    ctx.fillText(lbl, b.x + 5 / state.zoom, y - 3 / state.zoom);
   }
   for (let lon = -150; lon <= 150; lon += 30) {
     const [x] = lonLatToWorld(lon, 0);
@@ -662,11 +657,19 @@ function drawFrame(dtSec) {
   if (state.showCurrents) {
     ctx.drawImage(trailCanvas, 0, 0, w, h);
 
-    // Classic National-Geographic Italic Ocean Current Labels
+    // Classic Wide-Tracked Ocean Basin Typography
     ctx.save();
-    ctx.font = `italic 600 ${Math.max(6.2, 8.2 / Math.sqrt(state.zoom))}px Georgia, serif`;
-    ctx.fillStyle = 'rgba(21, 52, 74, 0.50)';
+    ctx.font = `600 ${Math.max(7, 9.2 / Math.sqrt(state.zoom))}px Georgia, serif`;
+    ctx.fillStyle = 'rgba(22, 56, 82, 0.28)';
     ctx.textAlign = 'center';
+    for (const basin of OCEAN_BASIN_LABELS) {
+      const [bx, by] = lonLatToWorld(basin.lon, basin.lat);
+      ctx.fillText(basin.name, bx, by);
+    }
+
+    // Italic Named Ocean Currents
+    ctx.font = `italic 600 ${Math.max(6.2, 8.0 / Math.sqrt(state.zoom))}px Georgia, serif`;
+    ctx.fillStyle = 'rgba(18, 52, 74, 0.56)';
     for (const cur of CURRENT_LABELS) {
       const [lx, ly] = lonLatToWorld(cur.lon, cur.lat);
       ctx.save();
@@ -678,50 +681,56 @@ function drawFrame(dtSec) {
     ctx.restore();
   }
 
-  // 3. 5 Ocean Gyre Convergence Zones
+  // 3. 5 Ocean Gyre Convergence Patches
   if (state.showGyres) {
     for (const g of GYRE_CENTERS) {
       const [gx, gy] = lonLatToWorld(g.lon, g.lat);
       const rx = (g.radiusLon / 360) * b.w * 1.25;
       const grad = ctx.createRadialGradient(gx, gy, 2, gx, gy, rx);
-      grad.addColorStop(0, 'rgba(217, 72, 38, 0.24)');
-      grad.addColorStop(0.55, 'rgba(217, 72, 38, 0.08)');
+      grad.addColorStop(0, 'rgba(217, 72, 38, 0.28)');
+      grad.addColorStop(0.52, 'rgba(217, 72, 38, 0.10)');
       grad.addColorStop(1, 'rgba(217, 72, 38, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath(); ctx.arc(gx, gy, rx, 0, Math.PI * 2); ctx.fill();
 
-      ctx.font = `700 ${Math.max(6.5, 8.8 / Math.sqrt(state.zoom))}px -apple-system, sans-serif`;
-      ctx.fillStyle = 'rgba(138, 38, 18, 0.78)';
+      ctx.font = `700 ${Math.max(6.4, 8.4 / Math.sqrt(state.zoom))}px -apple-system, sans-serif`;
+      ctx.fillStyle = 'rgba(142, 38, 18, 0.80)';
       ctx.textAlign = 'center';
       ctx.fillText(g.name.toUpperCase(), gx, gy + 3 / state.zoom);
     }
   }
 
-  // 4. High-Resolution Natural Earth 50m Landmasses + Major World Rivers
-  if (state.geoReady) {
+  // 4. Shaded-Relief Natural Earth 50m Continents + 200m/2000m Shelves + 15 Rivers
+  if (state.geoReady && landCache) {
     ctx.drawImage(landCache, b.x, b.y, b.w, b.h);
   }
 
-  // 5. All 15 Marine Wildlife Sanctuary Rings
+  // 5. All 15 Marine Sanctuaries
   if (state.showWildlife) {
+    const crossedSet = new Set(state.latestCrossed.map(z => z.id));
     for (const wz of WILDLIFE_ZONES) {
       const [wx, wy] = lonLatToWorld(wz.lon, wz.lat);
       const r = (wz.r / 360) * b.w;
       const isSel = state.selectedHabitat?.id === wz.id;
-      ctx.strokeStyle = isSel ? 'rgba(13, 110, 122, 0.95)' : 'rgba(13, 110, 122, 0.45)';
-      ctx.lineWidth = (isSel ? 2.2 : 1.1) / state.zoom;
+      const isHit = crossedSet.has(wz.id);
+      ctx.strokeStyle = isSel
+        ? 'rgba(13, 110, 122, 0.98)'
+        : isHit
+        ? 'rgba(217, 72, 38, 0.72)'
+        : 'rgba(13, 110, 122, 0.42)';
+      ctx.lineWidth = (isSel ? 2.2 : isHit ? 1.5 : 1.0) / state.zoom;
       ctx.setLineDash([3.5 / state.zoom, 3.5 / state.zoom]);
       ctx.beginPath(); ctx.arc(wx, wy, r, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = isSel ? '#0d6e7a' : '#ffffff';
-      ctx.strokeStyle = '#0d6e7a';
+      ctx.fillStyle = isSel ? '#0d6e7a' : isHit ? '#fdebe6' : '#ffffff';
+      ctx.strokeStyle = isHit ? '#d94826' : '#0d6e7a';
       ctx.lineWidth = 1.5 / state.zoom;
-      ctx.beginPath(); ctx.arc(wx, wy, 3.4 / Math.sqrt(state.zoom), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(wx, wy, 3.3 / Math.sqrt(state.zoom), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
   }
 
-  // 6. Inland River Vector + Origin Pin
+  // 6. Inland River Vector + Pulsing Origin Pin + Floating Interceptor Boom
   const [cx, cy] = lonLatToWorld(state.origin.clickLon, state.origin.clickLat);
   const [ox, oy] = lonLatToWorld(state.origin.outletLon, state.origin.outletLat);
   if (Math.hypot(ox - cx, oy - cy) > 3) {
@@ -731,16 +740,25 @@ function drawFrame(dtSec) {
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ox, oy); ctx.stroke();
     ctx.setLineDash([]);
   }
+  const pulseR = (6 + 3.5 * (0.5 + 0.5 * Math.sin(state.pulsePhase))) / Math.sqrt(state.zoom);
+  ctx.strokeStyle = 'rgba(13, 110, 122, 0.45)';
+  ctx.lineWidth = 1.6 / state.zoom;
+  ctx.beginPath(); ctx.arc(cx, cy, pulseR, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#0d6e7a';
-  ctx.beginPath(); ctx.arc(cx, cy, 4.5 / Math.sqrt(state.zoom), 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, 4.3 / Math.sqrt(state.zoom), 0, Math.PI * 2); ctx.fill();
 
-  if (fixInterceptor.checked || fixBioswale.checked || fixPolicy.checked) {
+  if (state.activeInterventions.length > 0) {
+    // Sleek floating emerald River Interceptor Boom arc around outlet!
+    ctx.save();
     ctx.strokeStyle = '#15803d';
-    ctx.lineWidth = 2.2 / state.zoom;
-    ctx.beginPath(); ctx.arc(ox, oy, 10 / Math.sqrt(state.zoom), 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 2.6 / Math.sqrt(state.zoom);
+    ctx.beginPath(); ctx.arc(ox, oy, 11.5 / Math.sqrt(state.zoom), 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(21, 128, 61, 0.14)';
+    ctx.fill();
+    ctx.restore();
   }
 
-  // 7. Step & Draw Plastic Drifters + Visibly Intercepted Particles at Source
+  // 7. Step & Render Material-Specific Plastic Plumes + Micro-Shard Fragmentation Cloud
   const pCfg = PLASTIC_TYPES[state.plasticKey];
   if (state.playing && state.drifters.length && state.simYears < 10.0) {
     const dtYr = dtSec * 0.42 * state.speedMult;
@@ -752,18 +770,22 @@ function drawFrame(dtSec) {
   }
 
   const activeColor = state.direction < 0 ? '#0d6e7a' : pCfg.color;
+  const fragAlpha = Math.min(0.45, state.simYears * 0.055 * pCfg.fragRate);
+
   for (const d of state.drifters) {
     if (d.intercepted) {
       const [ix, iy] = lonLatToWorld(d.trapLon, d.trapLat);
-      ctx.fillStyle = 'rgba(21, 128, 61, 0.72)';
+      ctx.fillStyle = 'rgba(21, 128, 61, 0.78)';
       ctx.beginPath();
       ctx.arc(ix, iy, 2.2 / Math.sqrt(state.zoom), 0, Math.PI * 2);
       ctx.fill();
       continue;
     }
+
+    // Tapered trajectory ribbon
     if (d.trail.length > 1) {
-      ctx.strokeStyle = activeColor + '4a';
-      ctx.lineWidth = 1.3 / Math.sqrt(state.zoom);
+      ctx.strokeStyle = activeColor + (state.plasticKey === 'ghostnet' ? '64' : '46');
+      ctx.lineWidth = (state.plasticKey === 'ghostnet' ? 1.7 : 1.25) / Math.sqrt(state.zoom);
       ctx.beginPath();
       for (let i = 0; i < d.trail.length; i++) {
         const [tx, ty] = lonLatToWorld(d.trail[i][0], d.trail[i][1]);
@@ -776,11 +798,63 @@ function drawFrame(dtSec) {
       }
       ctx.stroke();
     }
+
     const [dx, dy] = lonLatToWorld(d.lon, d.lat);
+
+    // Material-specific realistic debris visual + UV micro-shard halo
+    if (state.direction > 0 && fragAlpha > 0.05 && d.seed > 0.45) {
+      ctx.fillStyle = activeColor + Math.round(fragAlpha * 90).toString(16).padStart(2, '0');
+      ctx.beginPath();
+      ctx.arc(dx, dy, (5.5 + state.simYears * 0.45) / Math.sqrt(state.zoom), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.fillStyle = d.beached ? '#d94826' : activeColor;
-    ctx.beginPath();
-    ctx.arc(dx, dy, (d.beached ? 3.1 : 2.6) / Math.sqrt(state.zoom), 0, Math.PI * 2);
-    ctx.fill();
+    if (state.plasticKey === 'bottle' && state.direction > 0) {
+      // Crisp floating PET capsule
+      ctx.save();
+      ctx.translate(dx, dy);
+      ctx.rotate(d.seed * Math.PI);
+      const rw = 3.8 / Math.sqrt(state.zoom);
+      const rh = 2.0 / Math.sqrt(state.zoom);
+      ctx.fillRect(-rw / 2, -rh / 2, rw, rh);
+      ctx.restore();
+    } else if (state.plasticKey === 'ghostnet' && state.direction > 0) {
+      // Braided amber net cluster diamond
+      const r = 3.1 / Math.sqrt(state.zoom);
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - r); ctx.lineTo(dx + r, dy);
+      ctx.lineTo(dx, dy + r); ctx.lineTo(dx - r, dy);
+      ctx.closePath(); ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(dx, dy, (d.beached ? 3.0 : 2.5) / Math.sqrt(state.zoom), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 8. Reverse Mode (-10y) On-Map Upstream Source Corridor Callout Pills!
+  if (state.direction < 0 && state.simYears >= 1.5 && state.latestSourceClusters.length) {
+    ctx.save();
+    const fSize = Math.max(7.5, 9.5 / Math.sqrt(state.zoom));
+    ctx.font = `700 ${fSize}px -apple-system, sans-serif`;
+    for (const s of state.latestSourceClusters) {
+      const [sx, sy] = lonLatToWorld(s.lon, s.lat);
+      const label = `${s.region.split('&')[0].trim()} · ${s.pct}%`;
+      const tw = ctx.measureText(label).width;
+      const padX = 7 / Math.sqrt(state.zoom);
+      const ph = 16 / Math.sqrt(state.zoom);
+      const pw = tw + padX * 2;
+      ctx.fillStyle = 'rgba(20, 36, 51, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(sx - pw / 2, sy - ph - 6 / Math.sqrt(state.zoom), pw, ph, 5 / Math.sqrt(state.zoom));
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, sx, sy - ph / 2 - 6 / Math.sqrt(state.zoom));
+    }
+    ctx.restore();
   }
 
   ctx.restore();
@@ -820,14 +894,13 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
 
-  // Live hover telemetry tooltip (sanctuary preview or live ocean current readout)
   if (!state.geoReady) return;
   if (state.showWildlife) {
     for (const wz of WILDLIFE_ZONES) {
       const [hx, hy] = lonLatToScreen(wz.lon, wz.lat);
       if (Math.hypot(sx - hx, sy - hy) < 18) {
         mapTooltip.innerHTML = `<strong>${wz.name}</strong><span>${wz.region} · ${wz.species.length} species · Click for photos</span>`;
-        mapTooltip.style.left = `${Math.min(state.width - 230, sx + 14)}px`;
+        mapTooltip.style.left = `${Math.min(state.width - 240, sx + 14)}px`;
         mapTooltip.style.top = `${Math.max(12, sy - 42)}px`;
         mapTooltip.classList.remove('hidden');
         return;
@@ -842,7 +915,7 @@ canvas.addEventListener('pointermove', (e) => {
     const latStr = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}`;
     const lonStr = `${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
     mapTooltip.innerHTML = `<strong>${latStr}, ${lonStr}</strong><span>Current: ${Math.round(cmS)} cm/s (${kmDay.toFixed(1)} km/day) ${compass}<br/>Basin: ${gyre.name}</span>`;
-    mapTooltip.style.left = `${Math.min(state.width - 245, sx + 14)}px`;
+    mapTooltip.style.left = `${Math.min(state.width - 250, sx + 14)}px`;
     mapTooltip.style.top = `${Math.max(12, sy - 48)}px`;
     mapTooltip.classList.remove('hidden');
   } else {
@@ -850,9 +923,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 
-canvas.addEventListener('pointerleave', () => {
-  mapTooltip.classList.add('hidden');
-});
+canvas.addEventListener('pointerleave', () => mapTooltip.classList.add('hidden'));
 
 canvas.addEventListener('pointerup', (e) => {
   dragging = false;
@@ -893,16 +964,24 @@ canvas.addEventListener('wheel', (e) => {
 
 canvas.addEventListener('dblclick', resetView);
 
+// --- Sidebar 3-Tab Switching ---
+document.querySelectorAll('.side-tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab;
+    document.querySelectorAll('.side-tab').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `tab-${tab}`));
+    if (tab === 'agents') refreshAgents();
+  });
+});
+
 // --- UI Setup ---
 function renderCitySuggestions() {
-  citySuggestions.innerHTML = CITY_CATALOG
-    .map(c => `<option value="${c.name}"></option>`)
-    .join('');
+  citySuggestions.innerHTML = CITY_CATALOG.map(c => `<option value="${c.name}"></option>`).join('');
 }
 
 function renderPresets() {
   presetStrip.innerHTML = '';
-  PRESET_CITIES.slice(0, 5).forEach((c, idx) => {
+  PRESET_CITIES.slice(0, 4).forEach((c, idx) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'preset-btn' + (idx === 0 ? ' active' : '');
@@ -939,7 +1018,6 @@ searchForm.addEventListener('submit', async (e) => {
   const q = citySearchInput.value.trim();
   if (!q) return;
 
-  // 1. Check instant 40+ local city & river catalog first
   const local = matchLocalCity(q);
   if (local) {
     document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
@@ -948,7 +1026,6 @@ searchForm.addEventListener('submit', async (e) => {
     return;
   }
 
-  // 2. Fall back to live OpenStreetMap Nominatim global geocoder
   searchSubmitBtn.textContent = 'Finding...';
   searchSubmitBtn.disabled = true;
   try {
@@ -1004,12 +1081,12 @@ playPauseBtn.addEventListener('click', () => {
 });
 speedBtn.addEventListener('click', () => {
   state.speedMult = state.speedMult === 1 ? 3 : 1;
-  speedBtn.textContent = `${state.speedMult}× Speed`;
+  speedBtn.textContent = `${state.speedMult}×`;
 });
-relaunchBtn.addEventListener('click', () => {
+resetBtn.addEventListener('click', () => {
+  resetView();
   releasePlume(state.origin.clickLon, state.origin.clickLat, state.origin.name, state.origin.river, [state.origin.outletLon, state.origin.outletLat]);
 });
-resetViewBtn.addEventListener('click', resetView);
 layerCurrents.addEventListener('click', () => {
   state.showCurrents = !state.showCurrents;
   layerCurrents.classList.toggle('active', state.showCurrents);
@@ -1023,7 +1100,7 @@ layerWildlife.addEventListener('click', () => {
   layerWildlife.classList.toggle('active', state.showWildlife);
 });
 
-// Action Brief Modal controls
+runAgentsBtn.addEventListener('click', refreshAgents);
 openBriefBtn.addEventListener('click', openActionBriefModal);
 closeBriefBtn.addEventListener('click', () => briefModal.classList.add('hidden'));
 briefModal.addEventListener('click', (e) => {
@@ -1045,12 +1122,15 @@ printBriefBtn.addEventListener('click', () => window.print());
 // Boot
 (async () => {
   const geo = await loadWorldGeo();
-  renderHighResLandCache(geo);
+  const caches = buildAtlasCaches(geo);
+  oceanCache = caches.oceanCanvas;
+  landCache = caches.landCanvas;
   state.geoReady = true;
   initAmbientFlow();
   renderCitySuggestions();
   renderPresets();
   renderPlastics();
+  renderAllSanctuaries();
   releasePlume(PRESET_CITIES[0].lon, PRESET_CITIES[0].lat, PRESET_CITIES[0].name, PRESET_CITIES[0].river, PRESET_CITIES[0].outlet);
   requestAnimationFrame(loop);
 })();
